@@ -104,8 +104,16 @@ NAME_ARGS+=( \) )
 while IFS= read -r -d '' f; do
     # 전체가 0x00 인 파일은 2번에서 이미 보고함
     grep -qaP '[^\x00]' "$f" 2>/dev/null || continue
+    size=$(stat -c %s "$f")
     first=$(grep -baoP '\x00' "$f" 2>/dev/null | head -1 | cut -d: -f1)
-    BAD+=("텍스트 파일에 0x00 섞임 (처음 위치 ${first:-?} 바이트): $f")
+    nul=$(tr -cd '\000' < "$f" | wc -c)
+    if [[ -n "$first" ]] && ! tail -c +$((first + 1)) "$f" | grep -qaP '[^\x00]'; then
+        # 앞부분은 글자, 뒤쪽은 전부 0x00 → 저장 중 전원 차단/USB 제거로 끝부분이 안 써진 경우
+        how="앞 ${first} 바이트만 정상, 끝 ${nul} 바이트가 0x00 - 뒤가 잘림"
+    else
+        how="처음 위치 ${first:-?} 바이트, 0x00 총 ${nul} 바이트 - 중간이 깨짐"
+    fi
+    BAD+=("텍스트 파일에 0x00 섞임 (전체 ${size} 바이트, ${how}): $f")
 done < <(list_files -size +0 "${NAME_ARGS[@]}" | xargs -0 -r grep -lZaP '\x00' 2>/dev/null)
 
 # ---- 결과 ----
